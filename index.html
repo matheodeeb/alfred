@@ -335,13 +335,17 @@ if(top!==self){try{top.location=self.location}catch(e){document.documentElement.
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0;min-height:38px}
   .calDay.out{border:0;background:transparent;cursor:default}
   .calDay .n{font-family:"IBM Plex Mono";font-size:12px;color:var(--muted);line-height:1}
-  .calDay.has{border-color:var(--line2);background:var(--panel2)}
-  .calDay.has .n{color:var(--txt);font-weight:600}
+  /* A day of travel is the square itself, in a deeper cut of the same blue so it still
+     reads as travel and the number on it stays legible. */
+  .calDay.trip{background:color-mix(in srgb, var(--blue) 78%, #000);border-color:transparent}
+  .calDay.trip .n{color:#faf6ec;font-weight:700}
   .calDay.today{outline:2px solid var(--acc);outline-offset:1px}
-  .calDay .dots{display:flex;gap:2px;height:5px;align-items:center}
-  .calDay .dots i,.calRow i,.calKey i{width:5px;height:5px;border-radius:999px;display:inline-block;flex:none}
-  .calRow i,.calKey i{width:6px;height:6px}
-  i.trip{background:var(--blue)} i.ev{background:var(--acc)} i.hol{background:var(--warn)}
+  .calDay .dots{display:flex;gap:3px;height:6px;align-items:center}
+  .calDay .dots i{width:6px;height:6px;border-radius:999px;display:block;flex:none}
+  .calDay.trip .dots i{box-shadow:0 0 0 1.5px color-mix(in srgb, var(--blue) 78%, #000)}
+  .calRow i,.calKey i{width:7px;height:7px;border-radius:999px;display:inline-block;flex:none}
+  .calKey i.sq{width:10px;height:10px;border-radius:3px;background:color-mix(in srgb, var(--blue) 78%, #000)}
+  i.trip{background:var(--blue)} i.ev{background:var(--acc)} i.hol{background:var(--bad)}
   .calList{margin-top:14px;border-top:1px solid var(--line);padding-top:4px}
   .calRow{display:flex;align-items:center;gap:9px;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:13.5px}
   .calRow:last-child{border-bottom:0}
@@ -1106,7 +1110,7 @@ if(top!==self){try{top.location=self.location}catch(e){document.documentElement.
 /* Which build is in front of you, shown in Settings. There is no build step to stamp this
    automatically, so it is bumped by hand with each change — its whole job is to answer
    "is this actually the new version?" without guessing from behaviour. */
-const BUILD='2026-12-18 · a calendar under the money';
+const BUILD='2026-12-18 · travel fills the day, holidays dot it';
 /* ---------------- helpers ---------------- */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -6922,21 +6926,34 @@ function calMap(){
     calSpan(i.d.date,i.d.end).forEach(d=>add(d,{k:calKind(i.d)==='Holiday'?'hol':'ev',t:i.d.name||'',id:i.id,sec:'calev'})));
   return by;
 }
+/* Travel fills the square; a holiday or an event is a dot on it.
+
+   The two are different shapes of thing and the marks follow that. Travel runs for days, so
+   a block of filled squares reads as the trip it is. A holiday happens on one day and sits
+   inside whatever else that day already was — Christmas in the middle of a week in
+   Port-au-Prince — so it marks the square without taking it over. */
+const CAL_DOTS=['ev','hol'];
 function ovCalCard(){
   const t=today(), m=calMonth();
   const y=+m.slice(0,4), mo=+m.slice(5,7)-1;
   const first=new Date(y,mo,1), lead=first.getDay(), days=new Date(y,mo+1,0).getDate();
   const by=calMap();
   const label=first.toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  /* The day itself carries the colour. A dot in the corner of a 40-pixel square is a thing
+     you look for; a filled square is a thing you see, and a month reads as blocks of travel
+     with the odd event standing out of it.
+
+     A day can be more than one thing — Christmas inside a trip — so two or three kinds split
+     the square between them rather than one quietly winning. */
   const cells=[];
   for(let i=0;i<lead;i++)cells.push('<div class="calDay out"></div>');
   for(let n=1;n<=days;n++){
     const iso=y+'-'+String(mo+1).padStart(2,'0')+'-'+String(n).padStart(2,'0');
-    const on=by[iso]||[];
-    const kinds=[...new Set(on.map(x=>x.k))];
-    cells.push(`<button class="calDay${iso===t?' today':''}${on.length?' has':''}" onclick="calOpen('${iso}')">
+    const kinds=new Set((by[iso]||[]).map(x=>x.k));
+    const dots=CAL_DOTS.filter(k=>kinds.has(k));
+    cells.push(`<button class="calDay${iso===t?' today':''}${kinds.has('trip')?' trip':''}" onclick="calOpen('${iso}')">
       <span class="n">${n}</span>
-      <span class="dots">${kinds.map(k=>`<i class="${k}"></i>`).join('')}</span></button>`);
+      ${dots.length?`<span class="dots">${dots.map(k=>`<i class="${k}"></i>`).join('')}</span>`:''}</button>`);
   }
   // What the month actually holds, in order, so the grid is not the only way to read it
   const rows=Object.keys(by).filter(d=>d.slice(0,7)===m).sort();
@@ -6957,7 +6974,7 @@ function ovCalCard(){
         <span class="dt">${+d.slice(8)}</span><i class="${x.k}"></i>
         <span class="nm">${esc(x.t)}</span></div>`).join('')}</div>`
       :`<div class="ldlNone">Nothing on this month.</div>`}
-    <div class="calKey"><span><i class="trip"></i>Travel</span><span><i class="ev"></i>Event</span><span><i class="hol"></i>Holiday</span></div>
+    <div class="calKey"><span><i class="sq trip"></i>Travel</span><span><i class="ev"></i>Event</span><span><i class="hol"></i>Holiday</span></div>
   </div>`;
 }
 // Tapping a day: what is on it, and a way to put something there.
