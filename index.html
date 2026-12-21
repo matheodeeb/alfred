@@ -346,12 +346,14 @@ if(top!==self){try{top.location=self.location}catch(e){document.documentElement.
   .calKey i.trip{background:color-mix(in srgb, var(--blue) 78%, #000)}
   .calKey i.ev{background:color-mix(in srgb, var(--acc) 78%, #000)}
   .calKey i.hol{background:color-mix(in srgb, var(--bad) 78%, #000)}
-  i.trip{background:var(--blue)} i.ev{background:var(--acc)} i.hol{background:var(--bad)}
+  .calKey i.bday{background:color-mix(in srgb, var(--gold) 78%, #000)}
+  i.trip{background:var(--blue)} i.ev{background:var(--acc)} i.hol{background:var(--bad)} i.bday{background:var(--gold)}
   .calList{margin-top:14px;border-top:1px solid var(--line);padding-top:4px}
   .calRow{display:flex;align-items:center;gap:9px;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:13.5px}
   .calRow:last-child{border-bottom:0}
   .calRow .dt{font-family:"IBM Plex Mono";font-size:10.5px;color:var(--faint);min-width:20px}
   .calRow .nm{flex:1;min-width:0}
+  .calRow .sb{font-family:"IBM Plex Mono";font-size:10.5px;color:var(--faint);flex:none}
   .calKey{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-family:"IBM Plex Mono";font-size:10px;color:var(--faint)}
   .calKey span{display:flex;align-items:center;gap:5px}
 
@@ -1111,7 +1113,7 @@ if(top!==self){try{top.location=self.location}catch(e){document.documentElement.
 /* Which build is in front of you, shown in Settings. There is no build step to stamp this
    automatically, so it is bumped by hand with each change — its whole job is to answer
    "is this actually the new version?" without guessing from behaviour. */
-const BUILD='2026-12-18 · a day splits between what is on it';
+const BUILD='2026-12-21 · birthdays, yellow and every year';
 /* ---------------- helpers ---------------- */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -3362,10 +3364,13 @@ payroll:{title:'Payroll — house staff',color:'var(--green)',hint:'Tap the circ
   card:i=>{const p=paidThis(i);return{t:esc(i.d.name),s:[esc(i.d.role||''),(i.d.amt!==''&&i.d.amt!=null)?money(i.d.amt)+'/mo':'',i.d.payday?'pays day '+i.d.payday:''].filter(Boolean).join(' · '),
     pill:p?{cls:'ok',txt:'paid'}:{cls:'warn',txt:'due'},dim:false}},
   empty:'Add your house staff with + — salary, role, pay day.'},
-bdays:{title:'Birthdays',color:'var(--purple)',hint:'Never miss one.',
-  fields:[{k:'name',l:'Person',t:'text',req:1},{k:'date',l:'Birthday',t:'date'},{k:'notes',l:'Gift ideas / notes',t:'ta',full:1}],
+bdays:{title:'Birthdays',color:'var(--gold)',hint:'On the calendar every year, from the day you put in. Two people born on the same day can share one entry — write both names — or have one each.',
+  fields:[{k:'name',l:'Who',t:'text',req:1,ph:'One name, or several: Tariq, Sofia'},
+          {k:'date',l:'Born',t:'date',req:1},
+          {k:'notes',l:'Gift ideas / notes',t:'ta',full:1}],
   sort:(a,b)=>nextBday(a.d.date)-nextBday(b.d.date),
-  card:i=>{const dd=daysToBday(i.d.date);return{t:esc(i.d.name),s:i.d.date?fdate(i.d.date).replace(/^\w+, /,''):'',
+  card:i=>{const dd=daysToBday(i.d.date), turning=bdayTurning(i.d.date);
+    return{t:esc(i.d.name),s:[i.d.date?fdate(i.d.date).replace(/^\w+, /,''):'',turning?'turning '+turning:''].filter(Boolean).join(' · '),
     pill:dd==null?null:dd===0?{cls:'acc',txt:'today!'}:dd<=14?{cls:'warn',txt:'in '+dd+'d'}:{cls:'mut',txt:'in '+dd+'d'}}}},
 stock:{title:'Bathroom',freeze:1,color:'var(--orange)',hint:'Counts of what you keep in the bathroom. Hit the reorder level and it lands on Orders → Necessities by itself; the par level sets how many to buy.',
   fields:[{k:'name',l:'Item',t:'text',req:1},{k:'count',l:'Count',t:'num'},{k:'min',l:'Reorder at',t:'num'},{k:'par',l:'Par — how many you want after restocking',t:'num'},{k:'place',l:'Where',t:'text',ph:'cabinet, shower, drawer…'}],
@@ -3974,6 +3979,16 @@ function syncRecurTodos(){
 }
 function paidThis(i){const lp=i.d.lastPaid||'';return lp.slice(0,7)===today().slice(0,7)}
 function nextBday(s){const d=daysToBday(s);return d==null?9999:d}
+/* The age at the NEXT birthday: this year's if it has not happened yet, otherwise next
+   year's. A date with no plausible birth year behind it returns nothing rather than a
+   number nobody meant. */
+function bdayTurning(iso){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(iso||'')))return 0;
+  const born=+iso.slice(0,4); if(born<1900)return 0;
+  const t=today(), y=+t.slice(0,4);
+  const age=(iso.slice(5)>=t.slice(5)?y:y+1)-born;
+  return age>0&&age<130?age:0;
+}
 function daysToBday(s){if(!s)return null;const now=new Date();const [y,m,dd]=s.split('-').map(Number);if(!m)return null;
   let b=new Date(now.getFullYear(),m-1,dd);const t0=new Date(now.getFullYear(),now.getMonth(),now.getDate());
   if(b<t0)b=new Date(now.getFullYear()+1,m-1,dd);return Math.round((b-t0)/864e5)}
@@ -6917,14 +6932,38 @@ function calSpan(a,b){
   }
   return out;
 }
-// What is on each day of the month on screen, from both sources, keyed by date.
-function calMap(){
+/* What is on each day, from all three sources, keyed by date.
+
+   Birthdays are the odd one out: the row holds the day someone was born, and what belongs
+   on a calendar is the anniversary of it. So they are laid onto whichever year is on
+   screen rather than read as a date — put one in once and it is on every February
+   thereafter, without a row per year.
+
+   A 29th of February has no anniversary in three years out of four. It falls back to the
+   28th rather than vanishing, because the person is a year older either way. */
+function calMap(ym){
   const by={};
   const add=(d,x)=>{(by[d]=by[d]||[]).push(x)};
   list('travels').filter(i=>!i.d.done).forEach(i=>
     calSpan(i.d.start,i.d.end).forEach(d=>add(d,{k:'trip',t:i.d.place||'Travel',id:i.id,sec:'travels'})));
   list('calev').forEach(i=>
     calSpan(i.d.date,i.d.end).forEach(d=>add(d,{k:calKind(i.d)==='Holiday'?'hol':'ev',t:i.d.name||'',id:i.id,sec:'calev'})));
+  if(ym){
+    const y=+ym.slice(0,4), mo=+ym.slice(5,7);
+    list('bdays').forEach(i=>{
+      const b=String(i.d.date||'');
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(b))return;
+      let m=+b.slice(5,7), dd=+b.slice(8,10);
+      if(m!==mo)return;
+      const eom=new Date(y,m,0).getDate();
+      if(dd>eom)dd=eom;                           // 29 Feb lands on the 28th in a common year
+      // The year in the row is the year they were born, so the calendar can say which
+      // birthday this one is. A row with no real birth year behind it just says nothing.
+      const born=+b.slice(0,4), age=y-born;
+      add(y+'-'+String(m).padStart(2,'0')+'-'+String(dd).padStart(2,'0'),
+          {k:'bday',t:i.d.name||'',id:i.id,sec:'bdays',sub:age>0&&age<130?'turning '+age:''});
+    });
+  }
   return by;
 }
 /* The day is the mark. All three kinds fill the square, and a day that is more than one
@@ -6937,8 +6976,8 @@ function calMap(){
    that works on one would vanish on another; the same mix keeps them in a family whatever
    the theme underneath. The order is fixed, so a day does not change its stripes depending
    on which row happened to be read first. */
-const CAL_ORDER=['trip','ev','hol'];
-const CAL_TOKEN={trip:'--blue',ev:'--acc',hol:'--bad'};
+const CAL_ORDER=['trip','ev','hol','bday'];
+const CAL_TOKEN={trip:'--blue',ev:'--acc',hol:'--bad',bday:'--gold'};
 const calInk=k=>`color-mix(in srgb, var(${CAL_TOKEN[k]}) 78%, #000)`;
 function calFill(kinds){
   if(!kinds.length)return '';
@@ -6951,7 +6990,7 @@ function ovCalCard(){
   const t=today(), m=calMonth();
   const y=+m.slice(0,4), mo=+m.slice(5,7)-1;
   const first=new Date(y,mo,1), lead=first.getDay(), days=new Date(y,mo+1,0).getDate();
-  const by=calMap();
+  const by=calMap(m);
   const label=first.toLocaleDateString('en-US',{month:'long',year:'numeric'});
   /* The day itself carries the colour. A dot in the corner of a 40-pixel square is a thing
      you look for; a filled square is a thing you see, and a month reads as blocks of travel
@@ -6979,30 +7018,31 @@ function ovCalCard(){
         <button class="calBtn" onclick="event.stopPropagation();calToday()">Today</button>
         <button class="calBtn" onclick="event.stopPropagation();calStep(1)" aria-label="Next month">›</button>
       </span></h2>
-    <div class="hint">Travel comes off your Travels page on its own. Tap a day to add an event or a holiday.</div>
+    <div class="hint">Travel comes off your Travels page on its own, and a birthday repeats every year once it is in. Tap a day to add something.</div>
     <div class="calGrid head">${['S','M','T','W','T','F','S'].map(d=>`<div class="calDow">${d}</div>`).join('')}</div>
     <div class="calGrid">${cells.join('')}</div>
     ${listed.length?`<div class="calList">${listed.map(({d,x})=>
       `<div class="calRow" onclick="openForm('${x.sec}','${x.id}')">
         <span class="dt">${+d.slice(8)}</span><i class="${x.k}"></i>
-        <span class="nm">${esc(x.t)}</span></div>`).join('')}</div>`
+        <span class="nm">${esc(x.t)}</span>${x.sub?`<span class="sb">${esc(x.sub)}</span>`:''}</div>`).join('')}</div>`
       :`<div class="ldlNone">Nothing on this month.</div>`}
-    <div class="calKey"><span><i class="sq trip"></i>Travel</span><span><i class="sq ev"></i>Event</span><span><i class="sq hol"></i>Holiday</span></div>
+    <div class="calKey"><span><i class="sq trip"></i>Travel</span><span><i class="sq ev"></i>Event</span><span><i class="sq hol"></i>Holiday</span><span><i class="sq bday"></i>Birthday</span></div>
   </div>`;
 }
 // Tapping a day: what is on it, and a way to put something there.
 function calOpen(iso){
-  const on=(calMap()[iso]||[]);
+  const on=(calMap(iso.slice(0,7))[iso]||[]);
   $('#mTitle').textContent=fdate(iso);
   $('#mBody').innerHTML=(on.length
       ?`<div class="calList" style="margin-top:0">${on.map(x=>
         `<div class="calRow" onclick="closeModal();openForm('${x.sec}','${x.id}')">
           <i class="${x.k}"></i><span class="nm">${esc(x.t)}</span>
-          <span class="dt">${x.k==='trip'?'travel':x.k==='hol'?'holiday':'event'}</span></div>`).join('')}</div>`
+          <span class="dt">${esc(x.sub||({trip:'travel',hol:'holiday',bday:'birthday'})[x.k]||'event')}</span></div>`).join('')}</div>`
       :`<div class="ldlNone">Nothing on this day yet.</div>`)
     +`<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
       <button class="btn sm" onclick="closeModal();openForm('calev',null,{date:'${iso}',kind:'Event'})">Add an event</button>
       <button class="btn sm" onclick="closeModal();openForm('calev',null,{date:'${iso}',kind:'Holiday'})">Add a holiday</button>
+      <button class="btn sm" onclick="closeModal();openForm('bdays',null,{date:'${iso}'})">Add a birthday</button>
       <button class="btn sm ghost" onclick="closeModal();go('travels')">Open Travels</button>
     </div>`;
   $('#mDel').style.display='none';$('#mSave').style.display='none';
