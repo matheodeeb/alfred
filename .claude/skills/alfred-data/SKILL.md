@@ -200,11 +200,17 @@ comma-separated list of lever keys — `sat`, `fib`, `fried`, `move`, `plant`, `
 and a day counts as clean when all of those except `med` are present. It is his own record
 of what he did; fill it in only when he says what he did, never inferred from anything else.
 
-**The Overview calendar reads two sources.** Travel is never written as a calendar entry:
+**The Overview calendar reads three sources.** Travel is never written as a calendar entry:
 the month grid paints every day between a `travels` row's `start` and `end`, so a trip is
 added, moved or taken off by editing that row. `calev` is for everything else — `kind` is
 `Event` or `Holiday`, `date` is the day, and `end` only when it runs over several. A
 one-day entry leaves `end` empty.
+
+Birthdays are `bdays` rows and are never written as `calev`: `date` is the day the person
+was born, year and all, and the calendar lays the anniversary onto whichever year is on
+screen, so one row covers every year and the page can say which birthday it is. `name`
+holds one person or several — two people born the same day can share an entry or have one
+each.
 
 **Received means in his hands.** A `wants` row moves open → ordered → received, and the
 last step is not the courier's word for it. A parcel marked delivered, sitting at a
