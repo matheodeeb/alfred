@@ -1112,7 +1112,7 @@ if(top!==self){try{top.location=self.location}catch(e){document.documentElement.
 /* Which build is in front of you, shown in Settings. There is no build step to stamp this
    automatically, so it is bumped by hand with each change — its whole job is to answer
    "is this actually the new version?" without guessing from behaviour. */
-const BUILD='2026-12-21 · a birthday reads as a birthday';
+const BUILD='2026-12-22 · add travel from the day you tapped';
 /* ---------------- helpers ---------------- */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -2452,7 +2452,11 @@ const tripSort=(a,b,dir)=>{const miss=dir>0?'9999':'0000', key=i=>tripBlockWhen(
 // rather than beside the calendar code that is their real home.
 const CAL_KINDS=['Event','Holiday'];
 const calKind=d=>CAL_KINDS.includes((d&&d.kind)||'')?d.kind:'Event';
-const TRAVEL_FIELDS=[{k:'place',l:'Destination',t:'text',req:1},{k:'trip',l:'Section',t:'dyn'},
+/* Section is the one field the calendar has no use for: it groups several legs into one
+   trip on the Travels page, and the calendar only ever shows the destination. Saying so on
+   the field saves wondering why it is being asked for. */
+const TRAVEL_FIELDS=[{k:'place',l:'Destination',t:'text',req:1},
+  {k:'trip',l:'Section — groups legs into one trip on Travels',t:'dyn',ph:'Christmas in Haiti'},
   {k:'start',l:'From',t:'date'},{k:'end',l:'To',t:'date'},{k:'notes',l:'Notes',t:'ta',full:1}];
 const MONTH_STEP={Monthly:1,Quarterly:3,Biyearly:6,Yearly:12};
 // Biyearly went in first as "Twice a year", so a job saved under the old wording on another
@@ -7050,7 +7054,7 @@ function calOpen(iso){
       <button class="btn sm" onclick="closeModal();openForm('calev',null,{date:'${iso}',kind:'Event'})">Add an event</button>
       <button class="btn sm" onclick="closeModal();openForm('calev',null,{date:'${iso}',kind:'Holiday'})">Add a holiday</button>
       <button class="btn sm" onclick="closeModal();openForm('bdays',null,{date:'${iso}'})">Add a birthday</button>
-      <button class="btn sm ghost" onclick="closeModal();go('travels')">Open Travels</button>
+      <button class="btn sm" onclick="closeModal();openForm('travels',null,{start:'${iso}'})">Add travel</button>
     </div>`;
   $('#mDel').style.display='none';$('#mSave').style.display='none';
   ov('modalOv',1);
