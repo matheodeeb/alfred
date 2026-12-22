@@ -4957,8 +4957,21 @@ async function plaidBalSync(){
           name:plaidAcctLabel(it.d.inst,a)},id);
         return;
       }
-      const row={grp,cur:a.cur||'USD',src:'Plaid',acct:sid,at:Date.now(),
-        amt:grp==='Credit'?-Math.abs(+val||0):(+val||0)};
+      /* The bank's figure is written only when the bank has something new to say.
+         It used to be written on every sync, so a balance typed in by hand was gone
+         within the minute: the sync that runs every 45 seconds put the old reading back,
+         and it looked as though the edit had never saved at all. It saved -- it was
+         overwritten, on every account the banks report, not just the one.
+
+         What the bank last said is now kept beside the balance. A reading that has not
+         moved since leaves a typed figure where it is; a reading that really has moved
+         still wins, which is the whole point of the connection. So you can correct a
+         balance you know is stale and have it hold until the bank catches up. */
+      const amt=grp==='Credit'?-Math.abs(+val||0):(+val||0);
+      const prev=one(id), said=prev?prev.d.bankAmt:null;
+      const moved=said==null||Math.abs(+said-amt)>=0.005;
+      const row={grp,cur:a.cur||'USD',src:'Plaid',acct:sid,at:Date.now(),bankAmt:amt};
+      if(moved)row.amt=amt;
       if(a.limit!=null)row.limit=+a.limit||0;   // room left on the card, where it is offered
       if(fresh){
         row.name=plaidAcctLabel(it.d.inst,a);
