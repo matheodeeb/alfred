@@ -4069,7 +4069,7 @@ function finBalNote(){
 }
 function fincashPage(){
   plaidPullOnce();                    // the balances on this page are the connections' to keep
-  plaidBalRefresh();                  // and they are cheap enough to keep genuinely current
+  // Nothing is asked of a bank by opening this page. Sync now is the only thing that does.
   const rateItem=finBy('Setting')[0];const rate=(+rateItem?.d?.amt)||131;
   const usd=i=>i.d.cur==='HTG'?(+i.d.amt||0)/rate:(+i.d.amt||0);
   const row=i=>{const cyc=cycTxt(i);
@@ -5092,34 +5092,17 @@ function plaidTfrSync(){
 /* Connected should mean current when you open the page, not when you remember to ask.
    Banks and Plaid both dislike being asked every few seconds, so a visit refreshes at
    most once every six hours; the button is there for the times you want it now. */
-/* Balances are the one figure you open the page expecting to be current, and the cheapest
-   thing to ask for -- one call per bank, no paging, no history. So they refresh on their
-   own when they are more than a quarter of an hour old, rather than waiting for the full
-   sync, which pulls transactions and statements and has no business running that often. */
-const PLAID_BAL_MS=15*60*1000;
-function plaidBalRefresh(){
-  if(plaidBalRefresh._going||plaidAutoSync._going||!plaidItems().length)return;
-  if(Date.now()-(+localStorage.cfo_plaidBal||0)<PLAID_BAL_MS)return;
-  plaidBalRefresh._going=1;
-  plaidLive().then(()=>{plaidBalRefresh._going=0;renderActive()})
-             .catch(()=>{plaidBalRefresh._going=0});
-}
-const PLAID_AUTO_MS=6*60*60*1000;
-/* A page missing the figures it exists to show is not waiting for a schedule. When a
-   connected account has no balance against it -- cleared by hand, or never reported -- the
-   clock is skipped entirely and the refresh happens on sight.
+/* A bank is asked for its figures when you press Sync now, and at no other time.
 
-   Nothing runs away: this is called once per page load, so the worst case is one round of
-   calls per visit, and only while something is actually missing. */
-function plaidAutoSync(){
-  if(plaidAutoSync._going||!plaidItems().length)return;
-  const missing=list('fincash').some(f=>f.d.src==='Plaid'&&(f.d.amt===''||f.d.amt==null));
-  if(!missing&&Date.now()-(+localStorage.cfo_plaidAuto||0)<PLAID_AUTO_MS)return;
-  plaidAutoSync._going=1;
-  try{localStorage.cfo_plaidAuto=String(Date.now())}catch(e){}
-  plaidSyncAll().then(()=>{plaidAutoSync._going=0;renderActive()})
-                .catch(()=>{plaidAutoSync._going=0});
-}
+   Two schedules used to do it on their own: balances refreshed a quarter of an hour after
+   they were last read, and a full sync ran every six hours, or at once when an account had
+   no balance against it. Both have gone. They made the page feel current, but they also
+   made it impossible to say when the app would next reach out to a bank -- and a reading
+   arriving unasked is what overwrote a balance typed in by hand.
+
+   What still happens on its own is the cloud sync of your own rows: edits save, and reach
+   your other devices, without anybody pressing anything. That is this app talking to its
+   own database, not to a bank. */
 /* Pulling transactions, on its own, so the quick refresh and the full sync can both use
    it without one of them dragging the other's work along.
 
@@ -5402,7 +5385,7 @@ function plaidPullOnce(){
   plaidPullOnce._done=1;
   plaidPull().then(ok=>{
     if(!ok)plaidPullOnce._done=0;                // a refused ask is not an ask; try again
-    renderActive();plaidAutoSync();
+    renderActive();                              // the list of connections, not the banks
   });
 }
 /* Connecting a bank is something you do a handful of times and then never think about
