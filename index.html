@@ -3911,9 +3911,14 @@ assets:{title:'Assets',color:'var(--acc)',hint:'Watches, the Doral house, anythi
   card:i=>{const linked=i.d.src==='Investment log', v=assetVal(i), hasVal=assetHasVal(i);
     const hasPaid=i.d.paid!==''&&i.d.paid!=null, d=v-(+i.d.paid||0);
     const l=linked?latestInvest():null;
+    /* Notes stay out of this line. detailHtml() already draws every textarea field in the
+       drawer, so putting a clipped copy here said the same thing twice -- once cut off at
+       80 characters with its line breaks flattened, once in full a few pixels below. The
+       summary line is for what the asset cost and what it has done since; the rest is
+       what opening it is for. */
     const sub=[hasPaid?`Bought for ${money(i.d.paid)}`+(hasVal&&d!==0?` · <span class="${d>0?'pos':'neg'}">${d>0?'+':''}${money(d)}</span>`:''):'',
-      linked?`<span class="lnk">↳ from the investment log${l?' · '+fdate(l.d.date).replace(/^\w+, /,''):' · nothing logged yet'}</span>`:'',
-      esc(i.d.notes||'').slice(0,80)].filter(Boolean).join(' · ');
+      linked?`<span class="lnk">↳ from the investment log${l?' · '+fdate(l.d.date).replace(/^\w+, /,''):' · nothing logged yet'}</span>`:''
+      ].filter(Boolean).join(' · ');
     return{t:esc(i.d.name),s:sub,pill:hasVal?{cls:'acc',txt:money(v)}:null}}},
 invest:{title:'Investment log',color:'var(--green)',hint:'The balance, and anything you put in. Shown at whichever resolution the chart above is set to, so the two always agree.',
   only:i=>!INVKEEP||INVKEEP.has(i.id),
