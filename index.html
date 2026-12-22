@@ -1579,7 +1579,19 @@ function fieldHtml(f,v,sec,ctx){
     return`<select ${base}>`+Array.from({length:n},(_,i)=>`<option value="${i+1}" ${cur===i+1?'selected':''}>${i+1}</option>`).join('')+`</select>`;
   }
   if(f.t==='dyn'){
-    const used=sec?[...new Set(list(secData(sec)).map(x=>x.d[f.k]).filter(Boolean))]:[];
+    /* Two pages can share one set of rows -- Travels and Past are the same travels, split
+       by whether you have been yet -- and the choices have to follow the split, or a
+       section belonging to a trip already taken goes on being offered on the page for
+       trips still to come. It is never a choice worth making: picking it would file an
+       upcoming trip under a heading that exists only in the past.
+
+       Scoped only where `only` divides the rows in two. On a page whose `only` is a live
+       view filter instead -- the card chip on Transactions, the zoom on the investment
+       chart -- the list must not shrink to whatever happens to be on screen. Hence the
+       flag rather than applying `only` wherever it is found. */
+    const m=MODS[sec];
+    const rows=list(secData(sec)).filter(x=>!(m&&m.dynScoped&&m.only)||m.only(x));
+    const used=sec?[...new Set(rows.map(x=>x.d[f.k]).filter(Boolean))]:[];
     const opts=[...new Set([...(typeof f.opt==='function'?f.opt():(f.opt||[])),...used].map(x=>String(x)))].sort((a,b)=>a.localeCompare(b));
     if(v&&!opts.includes(v))opts.unshift(v);
     return`<select ${base} onchange="dynSel(this)"><option value="">—</option>${opts.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}<option value="__new">+ Add new…</option></select>`+
@@ -3558,7 +3570,7 @@ tlspoils:{title:'Orders — spoils',color:'var(--acc)',hint:'The treats — date
   fields:[{k:'date',l:'Date',t:'date'},{k:'name',l:'What',t:'text',req:1},{k:'cost',l:'Cost',t:'money'},{k:'notes',l:'Notes',t:'ta',full:1}],
   sort:(a,b)=>(b.d.date||'').localeCompare(a.d.date||''),
   card:i=>({t:esc(i.d.name),s:[fdate(i.d.date),i.d.cost?money(i.d.cost):''].filter(Boolean).join(' · ')})},
-travels:{title:'Timeline — travels',color:'var(--blue)',hint:'What\'s coming up first sits on top; unplanned ideas live below. Give two places the same section and they sit together as one trip. Tick a place off once you have been and it moves to Past.',
+travels:{title:'Timeline — travels',color:'var(--blue)',dynScoped:1,hint:'What\'s coming up first sits on top; unplanned ideas live below. Give two places the same section and they sit together as one trip. Tick a place off once you have been and it moves to Past.',
   fields:TRAVEL_FIELDS,
   // The tick sits on the place, not the section: you come back from one leg of a journey
   // before the others, and a place is the thing you have actually been to.
@@ -3579,7 +3591,7 @@ travels:{title:'Timeline — travels',color:'var(--blue)',hint:'What\'s coming u
     pill:tripWhen(i.d)>today()?{cls:'acc',txt:'upcoming'}:null})},
 // The same rows, the other half of them: everywhere he has actually been, filed by the year
 // he went. Ticking a place on Travels lands it here; clearing the tick sends it back.
-travpast:{title:'Timeline — past',color:'var(--gold)',data:'travels',only:i=>!!i.d.done,
+travpast:{title:'Timeline — past',color:'var(--gold)',data:'travels',only:i=>!!i.d.done,dynScoped:1,
   hint:'Everywhere you have been, by year. Tick a place off on Travels and it arrives here; untick it and it goes back.',
   fields:TRAVEL_FIELDS,
   toggle:'done',stamp:'doneAt',
