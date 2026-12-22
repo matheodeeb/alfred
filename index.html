@@ -1568,7 +1568,8 @@ function fieldHtml(f,v,sec,ctx){
   v=v??(typeof f.def==='function'?f.def():f.def)??'';
   const base=`id="f_${f.k}"`;
   if(f.t==='ta')return`<textarea ${base} placeholder="${esc(f.ph||'')}">${esc(v)}</textarea>`;
-  if(f.t==='sel')return`<select ${base}>${f.opt.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+  if(f.t==='sel'){const opts=(typeof f.opt==='function'?f.opt():f.opt)||[];
+    return`<select ${base}>${opts.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select>`}
   if(f.t==='ord'){
     const n=todoSibs(ctx||{},editCtx?.id).length+1, cur=+v||0;
     return`<select ${base}>`+Array.from({length:n},(_,i)=>`<option value="${i+1}" ${cur===i+1?'selected':''}>${i+1}</option>`).join('')+`</select>`;
@@ -3903,21 +3904,25 @@ prop:{title:'Property',color:'var(--blue)',hint:'Real estate you own or are due 
   empty:'No property recorded. Add one per house — a Pending transfer sits out of the numbers until you switch it to Renting.'},
 assets:{title:'Assets',color:'var(--acc)',hint:'Watches, the Doral house, anything of value. Net worth counts what it\'s worth now.',
   fields:[{k:'name',l:'Asset',t:'text',req:1},{k:'cat',l:'Category',t:'dyn',opt:['Watch','Property','Vehicle','Investment','Other']},
-          {k:'src',l:'Value from',t:'sel',opt:['Manual','Investment log'],def:'Manual'},
+          {k:'src',l:'Value from',t:'sel',opt:['Manual','Investment log','Property'],def:'Manual'},
+          {k:'link',l:'Which property',t:'sel',opt:()=>list('prop').map(x=>String(x.d.name||'')).filter(Boolean),
+           showIf:c=>c.src==='Property'},
           {k:'paid',l:'Bought for',t:'money'},
-          {k:'val',l:'Worth now',t:'money',showIf:c=>c.src!=='Investment log'},
+          {k:'val',l:'Worth now',t:'money',showIf:c=>c.src!=='Investment log'&&c.src!=='Property'},
           {k:'notes',l:'Notes',t:'ta',full:1}],
   group:i=>i.d.cat||'Other',
-  card:i=>{const linked=i.d.src==='Investment log', v=assetVal(i), hasVal=assetHasVal(i);
+  card:i=>{const linked=i.d.src==='Investment log', toProp=i.d.src==='Property';
+    const v=assetVal(i), hasVal=assetHasVal(i);
     const hasPaid=i.d.paid!==''&&i.d.paid!=null, d=v-(+i.d.paid||0);
-    const l=linked?latestInvest():null;
+    const l=linked?latestInvest():null, pr=toProp?linkedProp(i):null;
     /* Notes stay out of this line. detailHtml() already draws every textarea field in the
        drawer, so putting a clipped copy here said the same thing twice -- once cut off at
        80 characters with its line breaks flattened, once in full a few pixels below. The
        summary line is for what the asset cost and what it has done since; the rest is
        what opening it is for. */
     const sub=[hasPaid?`Bought for ${money(i.d.paid)}`+(hasVal&&d!==0?` · <span class="${d>0?'pos':'neg'}">${d>0?'+':''}${money(d)}</span>`:''):'',
-      linked?`<span class="lnk">↳ from the investment log${l?' · '+fdate(l.d.date).replace(/^\w+, /,''):' · nothing logged yet'}</span>`:''
+      linked?`<span class="lnk">↳ from the investment log${l?' · '+fdate(l.d.date).replace(/^\w+, /,''):' · nothing logged yet'}</span>`:'',
+      toProp?`<span class="lnk">↳ from Property${pr?' · '+esc(pr.d.status||'')+(propLive(pr)&&(+pr.d.rent||0)?' · '+money2(pr.d.rent)+'/mo':''):' · no property linked yet'}</span>`:''
       ].filter(Boolean).join(' · ');
     return{t:esc(i.d.name),s:sub,pill:hasVal?{cls:'acc',txt:money(v)}:null}}},
 invest:{title:'Investment log',color:'var(--green)',hint:'The balance, and anything you put in. Shown at whichever resolution the chart above is set to, so the two always agree.',
@@ -4269,12 +4274,22 @@ function latestInvest(){
   const r=list('invest').filter(x=>x.d.date).sort((a,b)=>(b.d.date||'').localeCompare(a.d.date||''));
   return r[0]||null;
 }
+/* The property an asset mirrors, by name -- the only handle a property row offers, and
+   what the picker writes. A renamed or deleted house simply stops matching, and the asset
+   says it has nothing linked rather than quietly keeping the last figure it saw. */
+function linkedProp(i){
+  const n=String(i.d.link||'').trim(); if(!n)return null;
+  return list('prop').find(x=>String(x.d.name||'').trim()===n)||null;
+}
 function assetVal(i){                          // linked assets are read-only mirrors
   if(i.d.src==='Investment log'){const l=latestInvest();return l?(+l.d.val||0):0}
+  if(i.d.src==='Property'){const pr=linkedProp(i);return pr?(+pr.d.val||0):0}
   return +i.d.val||0;
 }
 function assetHasVal(i){
-  return i.d.src==='Investment log'?!!latestInvest():(i.d.val!==''&&i.d.val!=null);
+  if(i.d.src==='Investment log')return !!latestInvest();
+  if(i.d.src==='Property'){const pr=linkedProp(i);return !!pr&&pr.d.val!==''&&pr.d.val!=null}
+  return i.d.val!==''&&i.d.val!=null;
 }
 let INVPTS=[];
 function investChart(rows){
@@ -5915,9 +5930,13 @@ function cfoPage(){
   h+=`</div>`;
 
   const nwCash=finUsd('Banking','Credit','Haiti cash','Haiti credit');
-  // Assets that mirror the investment log are excluded: net liquid already carries the
-  // brokerage, and counting the mirror too would add it to net worth twice.
-  const atot=list('assets').filter(i=>i.d.src!=='Investment log').reduce((s,i)=>s+assetVal(i),0);
+  /* A mirror is never counted. An asset reading the investment log is already in net
+     liquid, and one reading a property is already in the property total below -- adding
+     the mirror as well would put the same house in net worth twice, which is the whole
+     reason the link exists. The row still shows, with its live figure; it just does not
+     add a second time. */
+  const mirrors=new Set(['Investment log','Property']);
+  const atot=list('assets').filter(i=>!mirrors.has(i.d.src)).reduce((s,i)=>s+assetVal(i),0);
   const pend=list('prop').filter(i=>!propLive(i)&&i.d.status!=='Sold');
   const pval=list('prop').filter(i=>i.d.status!=='Sold').reduce((s,i)=>s+(+i.d.val||0),0);
   const nl=cfoNetLiquid(),brk=cfoInvestVal(),bills=finUsd('Bills');
