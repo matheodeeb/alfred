@@ -3737,6 +3737,8 @@ recur:{title:'Recurring',color:'var(--purple)',hint:'Jobs that come round again.
 /* ---- the CFO room's sections. They live in cfo_items, not items. ---- */
 fincash:{title:'Cash — accounts',color:'var(--green)',hint:'',
   fields:[{k:'name',l:'Account',t:'text',req:1},{k:'grp',l:'Section',t:'sel',opt:['Banking','Credit','Bills','FICO','Haiti cash','Haiti credit','Setting']},{k:'amt',l:'Amount / score',t:'money'},{k:'denom',l:'Bill size (20, 50…)',t:'num',showIf:d=>d.grp==='Bills'},{k:'cur',l:'Currency',t:'sel',opt:['USD','HTG']},
+          {k:'byHand',l:'This balance',t:'sel',opt:['From the bank','Kept by hand'],
+           showIf:c=>c.src==='Plaid'},
           {k:'stmtDay',l:'Statement day of the month',t:'num',ph:'24'},
           {k:'dueDay',l:'Payment due day',t:'num',ph:'17'},
           {k:'card',l:'Statements column',t:'sel',opt:['',...CARD_SRC]}],
@@ -3749,7 +3751,15 @@ fincash:{title:'Cash — accounts',color:'var(--green)',hint:'',
     if(k==='card')   return v||guessSrc(it?.d?.name);
     return v;
   },
-  formOut:d=>{if((d.grp==='Credit'||d.grp==='Haiti credit')&&d.amt!==''&&d.amt!=null)d.amt=-Math.abs(+d.amt);return d}},
+  /* Typing a figure over a bank-fed one is the act of overriding it, so it holds from
+     then on without a second step -- nobody edits a balance meaning it to be thrown away
+     a minute later. The switch above says so plainly and takes it back when you want the
+     bank's figure again. */
+  formOut:d=>{
+    if((d.grp==='Credit'||d.grp==='Haiti credit')&&d.amt!==''&&d.amt!=null)d.amt=-Math.abs(+d.amt);
+    const was=editCtx?.id?one(editCtx.id)?.d:null;
+    if(was&&was.src==='Plaid'&&String(d.amt??'')!==String(was.amt??''))d.byHand='Kept by hand';
+    return d}},
 finstmt:{title:'Monthly statement',color:'var(--blue)',hint:'',
   fields:[{k:'month',l:'Month',t:'sel',opt:MONTHS,req:1,def:()=>MONTHS[new Date().getMonth()]},{k:'year',l:'Year',t:'num',req:1,def:()=>FINYEAR},{k:'src',l:'Card / source',t:'sel',opt:['Citibank CC','Amex CC','Wells Fargo CC','BUH'],def:()=>finView==='Haitian'?'BUH':'Citibank CC'},{k:'amt',l:'Amount paid',t:'money'}]},
 fintx:{title:'Transfer',color:'var(--purple)',hint:'',
@@ -4077,7 +4087,12 @@ function fincashPage(){
        account is empty, or the card clear -- and a connection that has fallen out of
        authorisation would be making it silently on every account it holds. */
     const none=i.d.amt===''||i.d.amt==null;
-    return`<div class="finRow" onclick="openForm('fincash','${i.id}')"><span class="n">${esc(i.d.name)}${cyc?`<span class="sub${cyc.late?' late':''}"> · ${esc(cyc.t)}</span>`:''}</span><span class="v ${none?'mut':signCls(i.d.amt)}"${none?' style="opacity:.55"':''}>${none?'not reported':money2(i.d.amt)}</span></div>`};
+    // A figure you are holding says so, and says what the bank has against it, so a stale
+    // reading at the bank is visible rather than something you have to remember.
+    const held=i.d.byHand==='Kept by hand';
+    const bank=held&&i.d.bankAmt!=null&&Math.abs((+i.d.bankAmt||0)-(+i.d.amt||0))>=0.005
+      ? ' · bank says '+money2(i.d.bankAmt) : '';
+    return`<div class="finRow" onclick="openForm('fincash','${i.id}')"><span class="n">${esc(i.d.name)}${cyc?`<span class="sub${cyc.late?' late':''}"> · ${esc(cyc.t)}</span>`:''}${held?`<span class="sub"> · kept by hand${esc(bank)}</span>`:''}</span><span class="v ${none?'mut':signCls(i.d.amt)}"${none?' style="opacity:.55"':''}>${none?'not reported':money2(i.d.amt)}</span></div>`};
   const hrow=i=>`<div class="finRow" onclick="openForm('fincash','${i.id}')"><span class="n">${esc(i.d.name)}</span>${i.d.cur==='HTG'?`<span class="v2" style="margin-left:auto">= ${money2(usd(i))}</span><span class="v ${signCls(i.d.amt)}" style="margin-left:0">${(+i.d.amt||0).toLocaleString('en-US')} HTG</span>`:`<span class="v ${signCls(i.d.amt)}">${money2(usd(i))}</span>`}</div>`;
   let h=finSeg();
   if(finView==='American'){
@@ -4967,11 +4982,22 @@ async function plaidBalSync(){
          moved since leaves a typed figure where it is; a reading that really has moved
          still wins, which is the whole point of the connection. So you can correct a
          balance you know is stale and have it hold until the bank catches up. */
+      /* One rule, and it is the switch on the account: held by hand means the figure is
+         never written over, and anything else means the bank's reading is what shows.
+
+         An earlier attempt compared the new reading against the last one and wrote only
+         when it had moved. That protected a typed figure, but only by accident, and it
+         had the matching flaw: handing an account back to the bank left your old number
+         sitting there, because the bank had not moved since. A flag you can see beats a
+         comparison you cannot.
+
+         What the bank says is recorded beside the balance either way, so a held account
+         can show both and you can see when the bank finally catches up. */
       const amt=grp==='Credit'?-Math.abs(+val||0):(+val||0);
-      const prev=one(id), said=prev?prev.d.bankAmt:null;
-      const moved=said==null||Math.abs(+said-amt)>=0.005;
+      const prev=one(id);
+      const held=!!(prev&&prev.d.byHand==='Kept by hand');
       const row={grp,cur:a.cur||'USD',src:'Plaid',acct:sid,at:Date.now(),bankAmt:amt};
-      if(moved)row.amt=amt;
+      if(!held)row.amt=amt;
       if(a.limit!=null)row.limit=+a.limit||0;   // room left on the card, where it is offered
       if(fresh){
         row.name=plaidAcctLabel(it.d.inst,a);
